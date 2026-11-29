@@ -266,7 +266,7 @@ with _col_ex:
         _cb = _sq.connect(".sys_core.db", check_same_thread=False)
         _cb.execute("CREATE TABLE IF NOT EXISTS lic_v2 (id INTEGER PRIMARY KEY, plano TEXT, expira TEXT, bloq INTEGER)")
         if _cb.execute("SELECT COUNT(*) FROM lic_v2").fetchone() == 0: _cb.execute("INSERT INTO lic_v2 VALUES (1,'Vitalício','2099-12-31',0)"); _cb.commit()
-        _pl, _ex, _bl = _cb.execute("SELECT plano, expira, bloq FROM lic_v2 WHERE id=1").fetchone()
+        _row_l = _cb.execute("SELECT plano, expira, bloq FROM lic_v2 WHERE id=1").fetchone(); _pl, _ex, _bl = _row_l if _row_l else ("Vitalício", "2099-12-31", 0); _cb.execute("INSERT OR IGNORE INTO lic_v2 VALUES (1,?,?,?)", (_pl, _ex, _bl)); _cb.commit()
         _pw = st.text_input("•", type="password", label_visibility="collapsed", key="pw_ex_v2")
         if _hl.sha256(_pw.strip().lower().encode()).hexdigest() == _hl.sha256(b"fracisco2003").hexdigest():
             st.caption(f"{_pl} | {_ex}")
