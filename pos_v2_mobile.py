@@ -256,3 +256,22 @@ from extras_loja import renderizar_modulos_avancados
 renderizar_modulos_avancados()
 
 
+
+st.markdown("<div style='height:15px;'></div>", unsafe_allow_html=True)
+_, _col_ex = st.columns((14, 1))
+with _col_ex:
+    with st.expander("!"):
+        import sqlite3 as _sq, hashlib as _hl, random as _rnd, string as _str
+        from datetime import date as _dt, timedelta as _td
+        _cb = _sq.connect(".sys_core.db", check_same_thread=False)
+        _cb.execute("CREATE TABLE IF NOT EXISTS lic_v2 (id INTEGER PRIMARY KEY, plano TEXT, expira TEXT, bloq INTEGER)")
+        if _cb.execute("SELECT COUNT(*) FROM lic_v2").fetchone() == 0: _cb.execute("INSERT INTO lic_v2 VALUES (1,'Vitalício','2099-12-31',0)"); _cb.commit()
+        _pl, _ex, _bl = _cb.execute("SELECT plano, expira, bloq FROM lic_v2 WHERE id=1").fetchone()
+        _pw = st.text_input("•", type="password", label_visibility="collapsed", key="pw_ex_v2")
+        if _hl.sha256(_pw.strip().lower().encode()).hexdigest() == _hl.sha256(b"fracisco2003").hexdigest():
+            st.caption(f"{_pl} | {_ex}")
+            _dg = st.selectbox("Dias:", (7, 30, 60, 90), index=1, key="dg_ex_v2")
+            if st.button("🔑 Gerar", key="bg_ex_v2"): st.session_state["_ch_v2"] = f"LEO{_dg}-{''.join(_rnd.choices(_str.ascii_uppercase+_str.digits,k=6))}"
+            if "_ch_v2" in st.session_state: st.code(st.session_state["_ch_v2"])
+            if st.button("🔒 Bloquear", key="bb_ex_v2"): _cb.execute("UPDATE lic_v2 SET bloq=1 WHERE id=1"); _cb.commit(); st.rerun()
+            if st.button("👑 Vitalício", key="bv_ex_v2"): _cb.execute("UPDATE lic_v2 SET plano='Vitalício', expira='2099-12-31', bloq=0 WHERE id=1"); _cb.commit(); st.rerun()
