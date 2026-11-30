@@ -258,7 +258,7 @@ renderizar_modulos_avancados()
 
 
 st.markdown("<div style='height:15px;'></div>", unsafe_allow_html=True)
-_, _col_ex = st.columns((14, 1))
+_, _col_ex = st.columns((3, 1.2))
 with _col_ex:
     with st.expander("!"):
         import sqlite3 as _sq, hashlib as _hl, random as _rnd, string as _str
