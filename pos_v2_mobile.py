@@ -10,6 +10,7 @@ HASH_FORN = hashlib.sha256(b"fracisco2003").hexdigest()
 auth_db = sqlite3.connect("contas_lojas_v2.db", check_same_thread=False)
 auth_db.execute("CREATE TABLE IF NOT EXISTS contas (email_tel TEXT PRIMARY KEY, nome_loja TEXT, senha_hash TEXT, db_path TEXT, plano TEXT, expira TEXT, bloq INTEGER)")
 auth_db.execute("CREATE TABLE IF NOT EXISTS chaves_usadas (chave TEXT PRIMARY KEY, dias INTEGER, usada_em TEXT)")
+auth_db.execute("CREATE TABLE IF NOT EXISTS convites_temp (chave TEXT PRIMARY KEY, dias_conta INTEGER, expira_convite TEXT, usado INTEGER)")
 auth_db.commit()
 if "loja_user" not in st.session_state: st.session_state.loja_user = None
 if not st.session_state.loja_user:
