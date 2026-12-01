@@ -95,7 +95,7 @@ with aba_v:
     _tam_rec = _rcx[1] if (_rcx and _rcx[1]) else "58mm"
     _css_larg = "58mm" if "58" in _tam_rec else ("80mm" if "80" in _tam_rec else "190mm")
     _cx1, _cx2 = st.columns((1.5, 2))
-    _caixa_ativa = _cx1.radio("🖥️ Caixa Ativa:", ("Caixa 1", "Caixa 2", "Caixa 3"), horizontal=True)
+    _caixa_ativa = _cx1.radio("🖥️ Caixa Ativa:", ("Caixa 1", "Caixa 2", "Caixa 3"), horizontal=True); st.session_state["cx_sel_atual"] = _caixa_ativa
     _cx2.caption(f"🖨️ Papel: **{_tam_rec}** • Rodapé: *{_msg_rodape}*")
     if f"car_{_caixa_ativa}" not in st.session_state: st.session_state[f"car_{_caixa_ativa}"] = []
     st.session_state.car = st.session_state[f"car_{_caixa_ativa}"]
@@ -125,7 +125,10 @@ with aba_v:
         if pag == "Dinheiro": st.success(f"💵 Troco: **{troco:,.2f} MT**")
         b1, b2 = st.columns(2)
         if b1.button("✅ FINALIZAR VENDA"):
-            for it in st.session_state.car: conn.execute("UPDATE produtos SET stock = stock - ? WHERE id = ?", (it["ub"], it["pid"]))
+            for it in st.session_state.car:
+                if it.get("tipo_item") == "kit_cx": conn.execute("UPDATE kits SET qtd_cx = qtd_cx - ? WHERE id = ?", (it["qtd"], it["pid"]))
+                elif it.get("tipo_item") == "kit_pc": conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso - ? WHERE id = ?", (it["qtd"], it["pid"]))
+                else: conn.execute("UPDATE produtos SET stock = stock - ? WHERE id = ?", (it["ub"], it["pid"]))
             res = ", ".join([f"{i['qtd']}x {i['nome']} ({i['modo']})" for i in st.session_state.car]); ag = datetime.now().strftime("%d/%m/%Y %H:%M")
             conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (ag, date.today().isoformat(), cli, res, tot_f, luc_tot - desc, pag, "Ativa", "")); conn.commit()
             st.session_state.rec_txt = f"{l_nome.upper()} | {ag}\nCliente: {cli}\n{res}\nOp: {_caixa_ativa}\nTotal: {tot_f:,.2f} MT ({pag}) | Troco: {troco:,.2f} MT\n--------------------------------\n{_msg_rodape}"; st.session_state[f"car_{_caixa_ativa}"] = []; st.session_state.car = []; st.rerun()
@@ -206,7 +209,11 @@ with aba_kits:
         kv1, kv2 = st.columns(2)
         with kv1:
             ksv = st.selectbox("Caixa:", ka, format_func=lambda x: f"{x[1]} — {x[2]:,.0f} MT ({x[3]} cx)")
-            if st.button("✅ Vender Caixa Fechada") and ksv[3] > 0: conn.execute("UPDATE kits SET qtd_cx = qtd_cx - 1 WHERE id=?", (ksv[0],)); conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (datetime.now().strftime("%d/%m/%Y %H:%M"), date.today().isoformat(), "Cliente", f"1x {ksv[1]} (Caixa)", ksv[2], 0, "Dinheiro", "Ativa", "")); conn.commit(); st.rerun()
+            if st.button("🛒 Adicionar Caixa ao Carrinho") and ksv[3] > 0:
+                _cx_dest = st.session_state.get("cx_sel_atual", "Caixa 1")
+                if f"car_{_cx_dest}" not in st.session_state: st.session_state[f"car_{_cx_dest}"] = []
+                st.session_state[f"car_{_cx_dest}"].append({"tipo_item": "kit_cx", "pid": int(ksv[0]), "nome": ksv[1], "modo": "Caixa", "qtd": 1, "ub": 1, "pu": float(ksv[2]), "tot": float(ksv[2]), "lucro": float(ksv[2])*0.25})
+                st.success(f"✅ {ksv[1]} adicionada ao carrinho ({_cx_dest})! Vá ao Balcão para finalizar.")
             if st.button("🔓 Abrir 1 Caixa (+Peças Soltas)") and ksv[3] > 0:
                 conn.execute("UPDATE kits SET qtd_cx = qtd_cx - 1 WHERE id=?", (ksv[0],))
                 for pid_p, q_p in conn.execute("SELECT id, qtd_na_cx FROM kit_pecas WHERE kit_id=?", (ksv[0],)).fetchall(): conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso + ? WHERE id=?", (q_p, pid_p))
@@ -215,7 +222,11 @@ with aba_kits:
             pa = conn.execute("SELECT p.id, k.nome_cx, p.peca, p.preco_avulso, p.stock_avulso FROM kit_pecas p JOIN kits k ON p.kit_id=k.id").fetchall()
             if pa:
                 psv = st.selectbox("Acessório:", pa, format_func=lambda x: f"{x[2]} [{x[1]}] — {x[3]:,.0f} MT (Soltas: {x[4]})")
-                if st.button("✅ Vender Peça Avulsa") and psv[4] > 0: conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso - 1 WHERE id=?", (psv[0],)); conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (datetime.now().strftime("%d/%m/%Y %H:%M"), date.today().isoformat(), "Cliente", f"1x {psv[2]}", psv[3], 0, "Dinheiro", "Ativa", "")); conn.commit(); st.rerun()
+                if st.button("🛒 Adicionar Acessório ao Carrinho") and psv[4] > 0:
+                    _cx_dest = st.session_state.get("cx_sel_atual", "Caixa 1")
+                    if f"car_{_cx_dest}" not in st.session_state: st.session_state[f"car_{_cx_dest}"] = []
+                    st.session_state[f"car_{_cx_dest}"].append({"tipo_item": "kit_pc", "pid": int(psv[0]), "nome": f"{psv[2]} ({psv[1]})", "modo": "Peça", "qtd": 1, "ub": 1, "pu": float(psv[3]), "tot": float(psv[3]), "lucro": float(psv[3])*0.30})
+                    st.success(f"✅ {psv[2]} adicionado ao carrinho ({_cx_dest})! Vá ao Balcão para finalizar.")
 with aba_rec:
     st.subheader("🧾 Histórico de Recibos & Cancelamento (Exclusivo Gerente / Dono)")
     df_v = pd.read_sql_query("SELECT id AS Recibo, data_hora AS Data, cliente AS Cliente, itens AS Itens, total AS Total_MT, status AS Estado FROM vendas ORDER BY id DESC", conn)
