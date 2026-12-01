@@ -194,7 +194,7 @@ with aba_inv:
 
 with aba_kits:
     st.subheader("🎁 Caixas & Acessórios Desmembráveis (Ex: Caixa GOtv 900 MT)")
-    if not st.session_state.modo_gerente: st.info("🔒 Insira o **PIN Gerente/Dono** (padrão: `1234`) no topo para cadastrar novas caixas e peças.")
+    if not st.session_state.modo_gerente: st.info("🔒 Insira o **PIN Gerente/Dono** no topo para cadastrar novas caixas e peças.")
     if st.session_state.modo_gerente:
         with st.form("f_kt", clear_on_submit=True):
             k1, k2, k3 = st.columns((2, 1, 1)); kn, kp, kq = k1.text_input("Caixa/Kit (Ex: Caixa GOtv):*"), k2.number_input("Preço Caixa (MT):", 1.0, value=900.0), k3.number_input("Qtd Caixas:", 0, value=5)
@@ -244,7 +244,7 @@ with aba_rec:
 with aba_cfg:
     st.subheader("🎨 Personalizar Banner / Vídeo da Loja & Dados")
     os.makedirs("midia_lojas", exist_ok=True)
-    if not st.session_state.modo_gerente: st.warning("🔒 Insira o **PIN Gerente/Dono** (padrão: `1234`) no topo para carregar vídeo/foto ou alterar dados da loja.")
+    if not st.session_state.modo_gerente: st.warning("🔒 Insira o **PIN Gerente/Dono** no topo para carregar vídeo/foto ou alterar dados da loja.")
     if st.session_state.modo_gerente:
         up_m = st.file_uploader("Carregar Foto/Logo ou Vídeo da Loja (MP4, JPG, PNG):", type=("png", "jpg", "jpeg", "mp4", "mov"))
         if up_m is not None:
