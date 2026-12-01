@@ -201,6 +201,7 @@ with aba_kits:
                 p1, p2, p3, p4 = st.columns((2, 2, 1, 1)); ks = p1.selectbox("Caixa:", kl, format_func=lambda x: x[1]); pn, pq, pp = p2.text_input("Acessório:*"), p3.number_input("Qtd/Cx:", 1, value=1), p4.number_input("Preço Peça:", 1.0, value=150.0)
                 if st.form_submit_button("➕ Vincular Peça") and pn.strip(): conn.execute("INSERT INTO kit_pecas (kit_id, peca, qtd_na_cx, preco_avulso, stock_avulso) VALUES (?,?,?,?,0)", (ks[0], pn.strip(), int(pq), pp)); conn.commit(); st.rerun()
     ka = conn.execute("SELECT id, nome_cx, preco_cx, qtd_cx FROM kits").fetchall()
+    if not ka: st.info("📦 Nenhuma caixa/kit registada ainda. O **Gerente / Dono** deve registar a primeira caixa (ex: Caixa GOtv) acima para o caixa começar a vender.")
     if ka:
         kv1, kv2 = st.columns(2)
         with kv1:
