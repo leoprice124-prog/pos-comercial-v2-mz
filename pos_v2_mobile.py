@@ -22,7 +22,7 @@ if not st.session_state.loja_user:
                 u_id, u_pw = st.text_input("E-mail (Gmail) ou Telemóvel:"), st.text_input("Senha:", type="password")
                 if st.button("➡️ Entrar no Sistema", use_container_width=True):
                     row = auth_db.execute("SELECT email_tel, nome_loja, db_path FROM contas WHERE email_tel=? AND senha_hash=?", (u_id.strip().lower(), hashlib.sha256(u_pw.strip().encode()).hexdigest())).fetchone()
-                    if row: st.session_state.loja_user = {"id": row, "nome": row, "db": row}; st.rerun()
+                    if row: st.session_state.loja_user = {"id": row[0], "nome": row[1], "db": row[2]}; st.rerun()
                     else: st.error("❌ Dados incorretos.")
             with t_reg:
                 r_nome, r_id = st.text_input("Nome da Loja:*"), st.text_input("E-mail (Gmail) ou Telemóvel:*")
@@ -94,9 +94,9 @@ with aba_v:
         lista_lbl = df_p["lbl"].tolist(); idx_sel = 0
         if cod_dig:
             ach = df_p[df_p["codigo"].fillna("").str.upper() == cod_dig]
-            if not ach.empty: idx_sel = lista_lbl.index(ach.iloc["lbl"]); st.success(f"✅ Encontrado: **{ach.iloc['nome']}**")
+            if not ach.empty: idx_sel = lista_lbl.index(ach.iloc[0]["lbl"]); st.success(f"✅ Encontrado: **{ach.iloc[0]['nome']}**")
         c1, c2, c3 = st.columns((2.5, 1, 1))
-        esc_lbl = c1.selectbox("Produto:", lista_lbl, index=idx_sel); row_p = df_p[df_p["lbl"] == esc_lbl].iloc
+        esc_lbl = c1.selectbox("Produto:", lista_lbl, index=idx_sel); row_p = df_p[df_p["lbl"] == esc_lbl].iloc[0]
         modo_v, qtd_v = c2.radio("Modo:", ("Unidade", "Grosso"), horizontal=True), c3.number_input("Qtd:", 1, value=1)
         if st.button("➕ Adicionar ao Carrinho"):
             ub = qtd_v if modo_v == "Unidade" else qtd_v * max(1, int(row_p["qtd_cx"]))
@@ -136,7 +136,7 @@ with aba_inv:
             c7, c8, c9 = st.columns(3); pq, ps, pm = c7.number_input("Unid/Caixa:", 1, value=12), c8.number_input("Stock:", 0.0, value=20.0), c9.number_input("Aviso Mínimo:", 0.0, value=5.0)
             if st.form_submit_button("💾 Guardar Produto") and pn.strip(): conn.execute("INSERT INTO produtos (codigo, nome, categoria, preco_custo, preco_un, preco_gr, qtd_cx, stock, stock_min) VALUES (?,?,?,?,?,?,?,?,?)", (pc.strip().upper(), pn.strip(), pcat, pcu, pun, pgr, int(pq), ps, pm)); conn.commit(); st.rerun()
         if not df_all.empty:
-            pe = st.selectbox("Alterar Produto/Preço:", df_all["nome"].tolist()); rp = df_all[df_all["nome"] == pe].iloc
+            pe = st.selectbox("Alterar Produto/Preço:", df_all["nome"].tolist()); rp = df_all[df_all["nome"] == pe].iloc[0]
             with st.form("f_ed_p"):
                 e1, e2, e3, e4 = st.columns(4); ec, eu, eg, es = e1.text_input("Código:", str(rp["codigo"])), e2.number_input("Unid (MT):", 0.0, value=float(rp["preco_un"])), e3.number_input("Grosso (MT):", 0.0, value=float(rp["preco_gr"])), e4.number_input("Stock:", 0.0, value=float(rp["stock"]))
                 if st.form_submit_button("✅ Atualizar"): conn.execute("UPDATE produtos SET codigo=?, preco_un=?, preco_gr=?, stock=? WHERE id=?", (ec.strip().upper(), eu, eg, es, int(rp["id"]))); conn.commit(); st.rerun()
@@ -151,23 +151,23 @@ with aba_kits:
         kl = conn.execute("SELECT id, nome_cx FROM kits").fetchall()
         if kl:
             with st.form("f_pc", clear_on_submit=True):
-                p1, p2, p3, p4 = st.columns((2, 2, 1, 1)); ks = p1.selectbox("Caixa:", kl, format_func=lambda x: x); pn, pq, pp = p2.text_input("Acessório:*"), p3.number_input("Qtd/Cx:", 1, value=1), p4.number_input("Preço Peça:", 1.0, value=150.0)
-                if st.form_submit_button("➕ Vincular Peça") and pn.strip(): conn.execute("INSERT INTO kit_pecas (kit_id, peca, qtd_na_cx, preco_avulso, stock_avulso) VALUES (?,?,?,?,0)", (ks, pn.strip(), int(pq), pp)); conn.commit(); st.rerun()
+                p1, p2, p3, p4 = st.columns((2, 2, 1, 1)); ks = p1.selectbox("Caixa:", kl, format_func=lambda x: x[1]); pn, pq, pp = p2.text_input("Acessório:*"), p3.number_input("Qtd/Cx:", 1, value=1), p4.number_input("Preço Peça:", 1.0, value=150.0)
+                if st.form_submit_button("➕ Vincular Peça") and pn.strip(): conn.execute("INSERT INTO kit_pecas (kit_id, peca, qtd_na_cx, preco_avulso, stock_avulso) VALUES (?,?,?,?,0)", (ks[0], pn.strip(), int(pq), pp)); conn.commit(); st.rerun()
     ka = conn.execute("SELECT id, nome_cx, preco_cx, qtd_cx FROM kits").fetchall()
     if ka:
         kv1, kv2 = st.columns(2)
         with kv1:
-            ksv = st.selectbox("Caixa:", ka, format_func=lambda x: f"{x} — {x:,.0f} MT ({x} cx)")
-            if st.button("✅ Vender Caixa Fechada") and ksv > 0: conn.execute("UPDATE kits SET qtd_cx = qtd_cx - 1 WHERE id=?", (ksv,)); conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (datetime.now().strftime("%d/%m/%Y %H:%M"), date.today().isoformat(), "Cliente", f"1x {ksv} (Caixa)", ksv, 0, "Dinheiro", "Ativa", "")); conn.commit(); st.rerun()
-            if st.button("🔓 Abrir 1 Caixa (+Peças Soltas)") and ksv > 0:
-                conn.execute("UPDATE kits SET qtd_cx = qtd_cx - 1 WHERE id=?", (ksv,))
-                for pid_p, q_p in conn.execute("SELECT id, qtd_na_cx FROM kit_pecas WHERE kit_id=?", (ksv,)).fetchall(): conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso + ? WHERE id=?", (q_p, pid_p))
+            ksv = st.selectbox("Caixa:", ka, format_func=lambda x: f"{x[1]} — {x[2]:,.0f} MT ({x[3]} cx)")
+            if st.button("✅ Vender Caixa Fechada") and ksv[3] > 0: conn.execute("UPDATE kits SET qtd_cx = qtd_cx - 1 WHERE id=?", (ksv[0],)); conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (datetime.now().strftime("%d/%m/%Y %H:%M"), date.today().isoformat(), "Cliente", f"1x {ksv[1]} (Caixa)", ksv[2], 0, "Dinheiro", "Ativa", "")); conn.commit(); st.rerun()
+            if st.button("🔓 Abrir 1 Caixa (+Peças Soltas)") and ksv[3] > 0:
+                conn.execute("UPDATE kits SET qtd_cx = qtd_cx - 1 WHERE id=?", (ksv[0],))
+                for pid_p, q_p in conn.execute("SELECT id, qtd_na_cx FROM kit_pecas WHERE kit_id=?", (ksv[0],)).fetchall(): conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso + ? WHERE id=?", (q_p, pid_p))
                 conn.commit(); st.rerun()
         with kv2:
             pa = conn.execute("SELECT p.id, k.nome_cx, p.peca, p.preco_avulso, p.stock_avulso FROM kit_pecas p JOIN kits k ON p.kit_id=k.id").fetchall()
             if pa:
-                psv = st.selectbox("Acessório:", pa, format_func=lambda x: f"{x} [{x}] — {x:,.0f} MT (Soltas: {x})")
-                if st.button("✅ Vender Peça Avulsa") and psv > 0: conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso - 1 WHERE id=?", (psv,)); conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (datetime.now().strftime("%d/%m/%Y %H:%M"), date.today().isoformat(), "Cliente", f"1x {psv}", psv, 0, "Dinheiro", "Ativa", "")); conn.commit(); st.rerun()
+                psv = st.selectbox("Acessório:", pa, format_func=lambda x: f"{x[2]} [{x[1]}] — {x[3]:,.0f} MT (Soltas: {x[4]})")
+                if st.button("✅ Vender Peça Avulsa") and psv[4] > 0: conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso - 1 WHERE id=?", (psv[0],)); conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (datetime.now().strftime("%d/%m/%Y %H:%M"), date.today().isoformat(), "Cliente", f"1x {psv[2]}", psv[3], 0, "Dinheiro", "Ativa", "")); conn.commit(); st.rerun()
 with aba_rec:
     st.subheader("🧾 Histórico de Recibos & Cancelamento (Exclusivo Gerente / Dono)")
     df_v = pd.read_sql_query("SELECT id AS Recibo, data_hora AS Data, cliente AS Cliente, itens AS Itens, total AS Total_MT, status AS Estado FROM vendas ORDER BY id DESC", conn)
