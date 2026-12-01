@@ -1,4 +1,4 @@
-﻿from impressao_direta import imprimir_direto_windows
+from impressao_direta import imprimir_direto_windows
 import sqlite3, shutil, os, urllib.parse
 from datetime import datetime
 import pandas as pd
@@ -60,7 +60,7 @@ def renderizar_modulos_avancados():
             st.info("Cadastre produtos na aba '➕ Preços Un/Grosso'.")
         else:
             prod_sel = st.selectbox("Produto (Unidade):", df_p["nome"].tolist(), key="sel_un")
-            row = df_p[df_p["nome"] == prod_sel].iloc
+            row = df_p[df_p["nome"] == prod_sel].iloc[0]
             qtd_u = st.number_input("Quantidade (Unidades):", min_value=1.0, step=1.0, key="qtd_un")
             c_d1, c_d2 = st.columns(2)
             with c_d1:
@@ -101,7 +101,7 @@ def renderizar_modulos_avancados():
             st.info("Cadastre produtos na aba '➕ Preços Un/Grosso'.")
         else:
             prod_g = st.selectbox("Produto (Caixa / Fardo):", df_p["nome"].tolist(), key="sel_gr")
-            row_g = df_p[df_p["nome"] == prod_g].iloc
+            row_g = df_p[df_p["nome"] == prod_g].iloc[0]
             qtd_cx = st.number_input(f"Caixas/Fardos (1 cx = {row_g['qtd_caixa']} un):", min_value=1.0, step=1.0, key="qtd_gr")
             cg1, cg2 = st.columns(2)
             with cg1:
@@ -196,4 +196,3 @@ def renderizar_modulos_avancados():
         c3.metric("Lucro Líquido Real", f"{tot_vendas_adv - tot_desp:,.2f} MT")
         if not df_va.empty:
             st.table(df_va)
-
