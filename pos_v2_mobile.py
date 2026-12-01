@@ -51,7 +51,7 @@ conn.execute("CREATE TABLE IF NOT EXISTS produtos (id INTEGER PRIMARY KEY AUTOIN
 conn.execute("CREATE TABLE IF NOT EXISTS vendas (id INTEGER PRIMARY KEY AUTOINCREMENT, data_hora TEXT, data_dia TEXT, cliente TEXT, itens TEXT, total REAL, lucro REAL, pag TEXT, status TEXT, tel TEXT)")
 conn.execute("CREATE TABLE IF NOT EXISTS kits (id INTEGER PRIMARY KEY AUTOINCREMENT, nome_cx TEXT, preco_cx REAL, qtd_cx INTEGER)")
 conn.execute("CREATE TABLE IF NOT EXISTS kit_pecas (id INTEGER PRIMARY KEY AUTOINCREMENT, kit_id INTEGER, peca TEXT, qtd_na_cx INTEGER, preco_avulso REAL, stock_avulso INTEGER)")
-if conn.execute("SELECT COUNT(*) FROM cfg").fetchone() == 0: conn.execute("INSERT INTO cfg VALUES (1,?,'400000000','Maputo / Matola','+258 84 000 0000','1234','','')", (acc_nome,)); conn.commit()
+conn.execute("INSERT OR IGNORE INTO cfg VALUES (1,?,'400000000','Maputo / Matola','+258 84 000 0000','1234','','')", (acc_nome,)); conn.commit()
 l_nome, l_nuit, l_end, l_wa, pin_dono, midia_path, midia_tipo = conn.execute("SELECT nome_loja, nuit, endereco, whatsapp, pin_dono, midia_path, midia_tipo FROM cfg WHERE id=1").fetchone()
 
 if acc_bloq == 1 or (dias_rest < 0 and "Vitalício" not in acc_plano):
