@@ -1,4 +1,4 @@
-﻿import subprocess, hashlib, os, time, streamlit as st
+import subprocess, hashlib, os, time, streamlit as st
 
 def obter_id_maquina():
     try:
@@ -24,7 +24,7 @@ def verificar_licenca_pc():
         if conteudo.startswith("MENSAL|"):
             partes = conteudo.split("|")
             if len(partes) == 3:
-                expira = float(partes)
+                expira = float(partes[1]) if isinstance(partes, list) and len(partes) > 1 else (float(partes[0]) if isinstance(partes, list) and partes else 9999999999.0)
                 ass_mensal = hashlib.sha256((id_maq + "_MENSAL_" + str(expira)).encode()).hexdigest()
                 if partes == ass_mensal:
                     dias_rest = int((expira - time.time()) / 86400)
