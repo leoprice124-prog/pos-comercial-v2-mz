@@ -96,7 +96,7 @@ with aba_v:
     _tam_rec = _rcx[1] if (_rcx and _rcx[1]) else "58mm"
     _css_larg = "58mm" if "58" in _tam_rec else ("80mm" if "80" in _tam_rec else "190mm")
     _cx1, _cx2 = st.columns((1.5, 2))
-    _caixa_ativa = _cx1.radio("🖥️ Caixa Ativa:", ("Caixa 1", "Caixa 2", "Caixa 3"), horizontal=True); st.session_state["cx_sel_atual"] = _caixa_ativa
+    _caixa_ativa = _cx1.radio("🖥️ Caixa Ativa:", ("Caixa 1", "Caixa 2", "Caixa 3"), horizontal=True, key="radio_cx_balcao"); st.session_state["cx_sel_atual"] = _caixa_ativa
     _cx2.caption(f"🖨️ Papel: **{_tam_rec}** • Rodapé: *{_msg_rodape}*")
     if f"car_{_caixa_ativa}" not in st.session_state: st.session_state[f"car_{_caixa_ativa}"] = []
     st.session_state.car = st.session_state[f"car_{_caixa_ativa}"]
@@ -214,7 +214,7 @@ with aba_kits:
                 _cx_dest = st.session_state.get("cx_sel_atual", "Caixa 1")
                 if f"car_{_cx_dest}" not in st.session_state: st.session_state[f"car_{_cx_dest}"] = []
                 st.session_state[f"car_{_cx_dest}"].append({"tipo_item": "kit_cx", "pid": int(ksv[0]), "nome": ksv[1], "modo": "Caixa", "qtd": 1, "ub": 1, "pu": float(ksv[2]), "tot": float(ksv[2]), "lucro": float(ksv[2])*0.25})
-                st.success(f"✅ {ksv[1]} adicionada ao carrinho ({_cx_dest})! Vá ao Balcão para finalizar.")
+                st.session_state.car = st.session_state[f"car_{_cx_dest}"]; st.toast(f"✅ {ksv[1]} adicionada ao carrinho ({_cx_dest})!"); st.rerun()
             if st.button("🔓 Abrir 1 Caixa (+Peças Soltas)") and ksv[3] > 0:
                 conn.execute("UPDATE kits SET qtd_cx = qtd_cx - 1 WHERE id=?", (ksv[0],))
                 for pid_p, q_p in conn.execute("SELECT id, qtd_na_cx FROM kit_pecas WHERE kit_id=?", (ksv[0],)).fetchall(): conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso + ? WHERE id=?", (q_p, pid_p))
@@ -227,7 +227,7 @@ with aba_kits:
                     _cx_dest = st.session_state.get("cx_sel_atual", "Caixa 1")
                     if f"car_{_cx_dest}" not in st.session_state: st.session_state[f"car_{_cx_dest}"] = []
                     st.session_state[f"car_{_cx_dest}"].append({"tipo_item": "kit_pc", "pid": int(psv[0]), "nome": f"{psv[2]} ({psv[1]})", "modo": "Peça", "qtd": 1, "ub": 1, "pu": float(psv[3]), "tot": float(psv[3]), "lucro": float(psv[3])*0.30})
-                    st.success(f"✅ {psv[2]} adicionado ao carrinho ({_cx_dest})! Vá ao Balcão para finalizar.")
+                    st.session_state.car = st.session_state[f"car_{_cx_dest}"]; st.toast(f"✅ {psv[2]} adicionado ao carrinho ({_cx_dest})!"); st.rerun()
 with aba_rec:
     st.subheader("🧾 Histórico de Recibos & Cancelamento (Exclusivo Gerente / Dono)")
     df_v = pd.read_sql_query("SELECT id AS Recibo, data_hora AS Data, cliente AS Cliente, itens AS Itens, total AS Total_MT, status AS Estado FROM vendas ORDER BY id DESC", conn)
