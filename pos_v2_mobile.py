@@ -141,7 +141,7 @@ with aba_inv:
                 e1, e2, e3, e4 = st.columns(4); ec, eu, eg, es = e1.text_input("Código:", str(rp["codigo"])), e2.number_input("Unid (MT):", 0.0, value=float(rp["preco_un"])), e3.number_input("Grosso (MT):", 0.0, value=float(rp["preco_gr"])), e4.number_input("Stock:", 0.0, value=float(rp["stock"]))
                 if st.form_submit_button("✅ Atualizar"): conn.execute("UPDATE produtos SET codigo=?, preco_un=?, preco_gr=?, stock=? WHERE id=?", (ec.strip().upper(), eu, eg, es, int(rp["id"]))); conn.commit(); st.rerun()
 
-with aba_kits:
+with aba_kits:`r`n    st.subheader("🎁 Caixas & Acessórios Desmembráveis (Ex: Caixa GOtv 900 MT)")`r`n    if not st.session_state.modo_gerente: st.info("🔒 Insira o **PIN Gerente/Dono** (padrão: `1234`) no topo para cadastrar novas caixas e peças.")
     if st.session_state.modo_gerente:
         with st.form("f_kt", clear_on_submit=True):
             k1, k2, k3 = st.columns((2, 1, 1)); kn, kp, kq = k1.text_input("Caixa/Kit (Ex: Caixa GOtv):*"), k2.number_input("Preço Caixa (MT):", 1.0, value=900.0), k3.number_input("Qtd Caixas:", 0, value=5)
@@ -166,9 +166,9 @@ with aba_kits:
             if pa:
                 psv = st.selectbox("Acessório:", pa, format_func=lambda x: f"{x} [{x}] — {x:,.0f} MT (Soltas: {x})")
                 if st.button("✅ Vender Peça Avulsa") and psv > 0: conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso - 1 WHERE id=?", (psv,)); conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (datetime.now().strftime("%d/%m/%Y %H:%M"), date.today().isoformat(), "Cliente", f"1x {psv}", psv, 0, "Dinheiro", "Ativa", "")); conn.commit(); st.rerun()
-with aba_rec:
+with aba_rec:`r`n    st.subheader("🧾 Histórico de Recibos & Cancelamento (Exclusivo Gerente / Dono)")
     df_v = pd.read_sql_query("SELECT id AS Recibo, data_hora AS Data, cliente AS Cliente, itens AS Itens, total AS Total_MT, status AS Estado FROM vendas ORDER BY id DESC", conn)
-    if not df_v.empty:
+    if df_v.empty: st.info("🧾 Ainda não há recibos emitidos nesta conta.")`r`n    else:
         st.dataframe(df_v, use_container_width=True, hide_index=True)
         if not st.session_state.modo_gerente: st.warning("🔒 Apenas o **Gerente / Dono** pode cancelar recibos.")
         else:
@@ -177,7 +177,7 @@ with aba_rec:
                 rc = st.selectbox("Recibo Nº:", at)
                 if st.button("🚫 CANCELAR RECIBO"): conn.execute("UPDATE vendas SET status='CANCELADO' WHERE id=?", (int(rc),)); conn.commit(); st.rerun()
 
-with aba_cfg:
+with aba_cfg:`r`n    st.subheader("🎨 Personalizar Banner / Vídeo da Loja & Dados")`r`n    os.makedirs("midia_lojas", exist_ok=True)`r`n    if not st.session_state.modo_gerente: st.warning("🔒 Insira o **PIN Gerente/Dono** (padrão: `1234`) no topo para carregar vídeo/foto ou alterar dados da loja.")
     if st.session_state.modo_gerente:
         up_m = st.file_uploader("Carregar Foto/Logo ou Vídeo da Loja (MP4, JPG, PNG):", type=("png", "jpg", "jpeg", "mp4", "mov"))
         if up_m is not None:
