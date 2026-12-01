@@ -53,6 +53,9 @@ conn.execute("CREATE TABLE IF NOT EXISTS vendas (id INTEGER PRIMARY KEY AUTOINCR
 conn.execute("CREATE TABLE IF NOT EXISTS kits (id INTEGER PRIMARY KEY AUTOINCREMENT, nome_cx TEXT, preco_cx REAL, qtd_cx INTEGER)")
 conn.execute("CREATE TABLE IF NOT EXISTS kit_pecas (id INTEGER PRIMARY KEY AUTOINCREMENT, kit_id INTEGER, peca TEXT, qtd_na_cx INTEGER, preco_avulso REAL, stock_avulso INTEGER)")
 conn.execute("INSERT OR IGNORE INTO cfg VALUES (1,?,'400000000','Maputo / Matola','+258 84 000 0000','1234','','')", (acc_nome,)); conn.commit()
+for _cx_sql in ["ALTER TABLE cfg ADD COLUMN rodape TEXT DEFAULT 'Obrigado pela preferência! Volte Sempre.'", "ALTER TABLE cfg ADD COLUMN tam_rec TEXT DEFAULT '58mm'", "ALTER TABLE vendas ADD COLUMN caixa TEXT DEFAULT 'Caixa 1'"]:
+    try: conn.execute(_cx_sql); conn.commit()
+    except Exception: pass
 l_nome, l_nuit, l_end, l_wa, pin_dono, midia_path, midia_tipo = conn.execute("SELECT nome_loja, nuit, endereco, whatsapp, pin_dono, midia_path, midia_tipo FROM cfg WHERE id=1").fetchone()
 
 if acc_bloq == 1 or (dias_rest < 0 and "Vitalício" not in acc_plano):
@@ -85,8 +88,17 @@ if midia_path and os.path.exists(midia_path):
     else: st.image(midia_path, use_container_width=True)
 
 if "car" not in st.session_state: st.session_state.car = []
-aba_v, aba_inv, aba_kits, aba_rec, aba_cfg = st.tabs(("🛒 Balcão de Vendas", "📦 Inventário & Stock (Dono)", "🎁 Caixas & Acessórios (GOtv)", "🧾 Recibos & Cancelar (Dono)", "🎨 Visual, Vídeo & App"))
+aba_v, aba_cot, aba_inv, aba_kits, aba_rel, aba_rec, aba_cfg = st.tabs(("🛒 Balcão (3 Caixas)", "📝 Cotações", "📦 Stock 🔴🟡🟢", "🎁 Caixas GOtv", "📈 Relatório", "🧾 Recibos", "⚙️ Config & Backup"))
 with aba_v:
+    _rcx = conn.execute("SELECT rodape, tam_rec FROM cfg WHERE id=1").fetchone()
+    _msg_rodape = _rcx[0] if (_rcx and _rcx[0]) else "Obrigado pela preferência! Volte Sempre."
+    _tam_rec = _rcx[1] if (_rcx and _rcx[1]) else "58mm"
+    _css_larg = "58mm" if "58" in _tam_rec else ("80mm" if "80" in _tam_rec else "190mm")
+    _cx1, _cx2 = st.columns((1.5, 2))
+    _caixa_ativa = _cx1.radio("🖥️ Caixa Ativa:", ("Caixa 1", "Caixa 2", "Caixa 3"), horizontal=True)
+    _cx2.caption(f"🖨️ Papel: **{_tam_rec}** • Rodapé: *{_msg_rodape}*")
+    if f"car_{_caixa_ativa}" not in st.session_state: st.session_state[f"car_{_caixa_ativa}"] = []
+    st.session_state.car = st.session_state[f"car_{_caixa_ativa}"]
     df_p = pd.read_sql_query("SELECT * FROM produtos WHERE stock > 0 ORDER BY nome", conn)
     if df_p.empty: st.info("📦 Sem stock. O **Gerente / Dono** deve adicionar produtos na aba **📦 Inventário & Stock**.")
     else:
@@ -116,12 +128,46 @@ with aba_v:
             for it in st.session_state.car: conn.execute("UPDATE produtos SET stock = stock - ? WHERE id = ?", (it["ub"], it["pid"]))
             res = ", ".join([f"{i['qtd']}x {i['nome']} ({i['modo']})" for i in st.session_state.car]); ag = datetime.now().strftime("%d/%m/%Y %H:%M")
             conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (ag, date.today().isoformat(), cli, res, tot_f, luc_tot - desc, pag, "Ativa", "")); conn.commit()
-            st.session_state.rec_txt = f"{l_nome.upper()} | {ag}\nCliente: {cli}\n{res}\nTotal: {tot_f:,.2f} MT ({pag}) | Troco: {troco:,.2f} MT"; st.session_state.car = []; st.rerun()
-        if b2.button("🗑️ Limpar"): st.session_state.car = []; st.rerun()
+            st.session_state.rec_txt = f"{l_nome.upper()} | {ag}\nCliente: {cli}\n{res}\nOp: {_caixa_ativa}\nTotal: {tot_f:,.2f} MT ({pag}) | Troco: {troco:,.2f} MT\n--------------------------------\n{_msg_rodape}"; st.session_state[f"car_{_caixa_ativa}"] = []; st.session_state.car = []; st.rerun()
+        if b2.button("🗑️ Limpar"): st.session_state[f"car_{_caixa_ativa}"] = []; st.session_state.car = []; st.rerun()
     if "rec_txt" in st.session_state:
-        st.code(st.session_state.rec_txt); esc_r = st.session_state.rec_txt.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        components.html(f'<button onclick="var f=document.createElement(\'iframe\');f.style.display=\'none\';document.body.appendChild(f);f.contentWindow.document.write(\'<pre style=font-family:monospace;font-size:12px;width:58mm>{esc_r}</pre>\');f.contentWindow.print();" style="width:100%;padding:12px;background:#f59e0b;color:#000;font-weight:bold;border:none;border-radius:10px;cursor:pointer;">🖨️ IMPRIMIR RECIBO (USB / BLUETOOTH)</button>', height=55)
+        st.caption("👁️ Prévia do Recibo:"); st.code(st.session_state.rec_txt); esc_r = st.session_state.rec_txt.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        components.html(f'<button onclick="var f=document.createElement(\'iframe\');f.style.display=\'none\';document.body.appendChild(f);f.contentWindow.document.write(\'<pre style=font-family:monospace;font-size:12px;width:{_css_larg}>{esc_r}</pre>\');f.contentWindow.print();" style="width:100%;padding:12px;background:#f59e0b;color:#000;font-weight:bold;border:none;border-radius:10px;cursor:pointer;">🖨️ IMPRIMIR RECIBO (USB / BLUETOOTH)</button>', height=55)
         st.link_button("📲 Enviar WhatsApp", f"https://wa.me{urllib.parse.quote(st.session_state.rec_txt)}")
+with aba_cot:
+    st.subheader("📝 Gerar Cotação / Orçamento (Não Baixa Stock)")
+    df_pc = pd.read_sql_query("SELECT * FROM produtos ORDER BY nome", conn)
+    if df_pc.empty: st.info("Cadastre produtos no Stock primeiro.")
+    else:
+        cc1, cc2, cc3 = st.columns((2, 1, 1))
+        p_cot = cc1.selectbox("Produto:", df_pc["nome"].tolist(), key="sel_p_cot")
+        rc_p = df_pc[df_pc["nome"] == p_cot].iloc[0]
+        q_cot = cc2.number_input("Qtd:", 1, value=1, key="q_cot")
+        cli_cot = cc3.text_input("Cliente:", value="Cliente", key="cli_cot")
+        tot_cot = float(rc_p["preco_un"]) * q_cot
+        txt_cot = f"=== COTAÇÃO / ORÇAMENTO ===\n{l_nome.upper()} (NUIT: {l_nuit})\nData: {datetime.now().strftime('%d/%m/%Y')} | Cliente: {cli_cot}\nItem: {q_cot}x {p_cot} @ {float(rc_p['preco_un']):,.2f} MT\nTOTAL ORÇADO: {tot_cot:,.2f} MT\n==========================="
+        st.code(txt_cot)
+        bc1, bc2 = st.columns(2)
+        bc1.link_button("📲 Enviar Cotação WhatsApp", f"https://wa.me{urllib.parse.quote(txt_cot)}")
+        if bc2.button("✅ Converter em Venda Real"):
+            if float(rc_p["stock"]) < q_cot: st.error("⚠️ Stock insuficiente!")
+            else:
+                conn.execute("UPDATE produtos SET stock = stock - ? WHERE id = ?", (q_cot, int(rc_p["id"])))
+                conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (datetime.now().strftime("%d/%m/%Y %H:%M"), date.today().isoformat(), cli_cot, f"{q_cot}x {p_cot} (Cotação)", tot_cot, (float(rc_p["preco_un"])-float(rc_p["preco_custo"]))*q_cot, "Dinheiro", "Ativa", ""))
+                conn.commit(); st.success("🎉 Cotação convertida em venda!"); st.rerun()
+
+with aba_rel:
+    st.subheader("📈 Relatório de Vendas & Lucro")
+    df_rel = pd.read_sql_query("SELECT id AS Recibo, data_hora AS Data, cliente AS Cliente, itens AS Itens, total AS Total_MT, lucro AS Lucro_MT, pag AS Pagamento, status AS Estado FROM vendas ORDER BY id DESC", conn)
+    if df_rel.empty: st.info("Ainda não há vendas registadas.")
+    else:
+        at_r = df_rel[df_rel["Estado"] == "Ativa"]
+        m1, m2, m3 = st.columns(3)
+        m1.metric("💰 Faturamento Ativo", f"{at_r['Total_MT'].sum():,.2f} MT")
+        m2.metric("📈 Lucro Líquido", f"{at_r['Lucro_MT'].sum():,.2f} MT")
+        m3.metric("🧾 Vendas Ativas", len(at_r))
+        st.dataframe(df_rel, use_container_width=True, hide_index=True)
+
 with aba_inv:
     st.subheader("🚦 Semáforo de Stock (🔴 Repor | 🟡 Aviso | 🟢 OK)")
     df_all = pd.read_sql_query("SELECT * FROM produtos ORDER BY stock ASC", conn)
@@ -197,6 +243,22 @@ with aba_cfg:
             nn, nu = st.text_input("Loja:", l_nome), st.text_input("NUIT:", l_nuit)
             ne, nw, np = st.text_input("Endereço:", l_end), st.text_input("WhatsApp:", l_wa), st.text_input("PIN Gerente/Dono:", pin_dono, type="password")
             if st.form_submit_button("💾 Guardar"): conn.execute("UPDATE cfg SET nome_loja=?, nuit=?, endereco=?, whatsapp=?, pin_dono=? WHERE id=1", (nn, nu, ne, nw, np)); conn.commit(); st.rerun()
+
+        with st.form("f_rec_cfg"):
+            st.markdown("#### 🖨️ Tamanho do Recibo & Mensagem de Rodapé")
+            _rca = conn.execute("SELECT rodape, tam_rec FROM cfg WHERE id=1").fetchone()
+            _ntam = st.selectbox("Tamanho do Papel:", ("Talão 58mm (Mini Bluetooth)", "Talão 80mm (POS USB)", "Folha A4"), index=0 if not _rca or "58" in str(_rca[1]) else (1 if "80" in str(_rca[1]) else 2))
+            _nrod = st.text_input("Mensagem de Rodapé:", value=_rca[0] if _rca and _rca[0] else "Obrigado pela preferência! Volte Sempre.")
+            if st.form_submit_button("💾 Guardar Preferências do Recibo"):
+                conn.execute("UPDATE cfg SET tam_rec=?, rodape=? WHERE id=1", (_ntam, _nrod)); conn.commit(); st.success("✅ Guardado!"); st.rerun()
+
+        st.markdown("#### 💾 Cópia de Segurança (Backup & Restauro)")
+        with open(DB_LOJA, "rb") as _fbkp:
+            st.download_button("⬇️ Baixar Cópia de Segurança (.db)", data=_fbkp.read(), file_name=f"backup_{DB_LOJA}", mime="application/octet-stream")
+        _up_bkp = st.file_uploader("Restaurar Cópia de Segurança (.db):", type=("db",))
+        if _up_bkp is not None and st.button("⚠️ Restaurar Backup Agora"):
+            with open(DB_LOJA, "wb") as _fout: _fout.write(_up_bkp.getbuffer())
+            st.success("✅ Backup restaurado!"); st.rerun()
 
 _, col_ex = st.columns((4, 1.2))
 with col_ex:
