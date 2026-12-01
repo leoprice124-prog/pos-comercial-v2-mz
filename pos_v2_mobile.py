@@ -43,6 +43,7 @@ if not st.session_state.loja_user:
                         st.session_state.loja_user = {"id": k, "nome": r_nome.strip(), "db": db_f}; st.rerun()
     st.stop()
 usr = st.session_state.loja_user
+if isinstance(usr["id"], (tuple, list)): usr["id"] = usr["id"][0]
 acc_nome, DB_LOJA, acc_plano, acc_exp, acc_bloq = auth_db.execute("SELECT nome_loja, db_path, plano, expira, bloq FROM contas WHERE email_tel=?", (usr["id"],)).fetchone()
 dias_rest = (date.fromisoformat(acc_exp) - date.today()).days
 conn = sqlite3.connect(DB_LOJA, check_same_thread=False)
