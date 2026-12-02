@@ -20,21 +20,38 @@ if not st.session_state.loja_user:
         with st.container(border=True):
             t_in, t_reg = st.tabs(("🔑 Entrar na Minha Loja", "📝 Registar Nova Conta"))
             with t_in:
-                u_id, u_pw = st.text_input("E-mail (Gmail) ou Telemóvel:"), st.text_input("Senha:", type="password")
+                if "cap_in" not in st.session_state: st.session_state.cap_in = (random.randint(1, 9), random.randint(1, 9))
+                _ca1, _ca2 = st.session_state.cap_in
+                u_id = st.text_input("E-mail (Gmail) ou Telemóvel:", key="lg_uid")
+                u_pw = st.text_input("Senha:", type="password", key="lg_upw")
+                u_cap = st.number_input(f"🤖 Verificação Anti-Robô: Quanto é {_ca1} + {_ca2}?", min_value=0, max_value=30, value=0, key="lg_cap")
                 if st.button("➡️ Entrar no Sistema", use_container_width=True):
-                    row = auth_db.execute("SELECT email_tel, nome_loja, db_path FROM contas WHERE email_tel=? AND senha_hash=?", (u_id.strip().lower(), hashlib.sha256(u_pw.strip().encode()).hexdigest())).fetchone()
-                    if row: st.session_state.loja_user = {"id": row[0], "nome": row[1], "db": row[2]}; st.rerun()
-                    else: st.error("❌ Dados incorretos.")
+                    if int(u_cap) != (_ca1 + _ca2):
+                        st.error("🤖 Resposta anti-robô incorreta. Tente novamente.")
+                        st.session_state.cap_in = (random.randint(1, 9), random.randint(1, 9))
+                    else:
+                        _k_in = u_id.strip().lower()
+                        _h_in = hashlib.sha256(u_pw.strip().encode()).hexdigest()
+                        row = auth_db.execute("SELECT email_tel, nome_loja, db_path FROM contas WHERE LOWER(TRIM(email_tel))=? AND senha_hash=?", (_k_in, _h_in)).fetchone()
+                        if row:
+                            st.session_state.loja_user = {"id": str(row[0]), "nome": str(row[1]), "db": str(row[2])}
+                            st.rerun()
+                        else:
+                            st.error("❌ E-mail/Telemóvel ou senha incorretos.")
             with t_reg:
                 r_nome, r_id = st.text_input("Nome da Loja:*"), st.text_input("E-mail (Gmail) ou Telemóvel:*")
                 r_pw, r_dono = st.text_input("Senha da Loja (mín. 4 dígitos):*", type="password"), st.text_input("PIN Gerente/Dono:*", value="1234", type="password")
+                if "cap_reg" not in st.session_state: st.session_state.cap_reg = (random.randint(1, 9), random.randint(1, 9))
+                _cr1, _cr2 = st.session_state.cap_reg
                 r_chave = st.text_input("🔑 Chave de Autorização do Fornecedor:*", type="password", placeholder="Peça ao suporte: +258 84 570 7294")
+                r_cap = st.number_input(f"🤖 Verificação Anti-Robô: Quanto é {_cr1} + {_cr2}?", min_value=0, max_value=30, value=0, key="rg_cap")
                 if st.button("✅ Validar Chave e Criar Loja", use_container_width=True):
                     k, cu = r_id.strip().lower(), r_chave.strip().upper()
                     ok_f = (hashlib.sha256(r_chave.strip().lower().encode()).hexdigest() == HASH_FORN) or (len(cu) >= 9 and cu.startswith(("TESTE7-","LEO7-","LEO30-","LEO60-","LEO90-","VITAL-")) and not auth_db.execute("SELECT 1 FROM chaves_usadas WHERE chave=?", (cu,)).fetchone())
                     if not ok_f: st.error("⛔ Chave inválida ou já usada! Contacte: +258 84 570 7294.")
-                    elif not r_nome.strip() or not k or len(r_pw.strip()) < 4: st.warning("⚠️ Preencha todos os campos.")
-                    elif auth_db.execute("SELECT 1 FROM contas WHERE email_tel=?", (k,)).fetchone(): st.error("⚠️ Conta já existe.")
+                    elif int(r_cap) != (_cr1 + _cr2): st.error("🤖 Verificação anti-robô incorreta."); st.session_state.cap_reg = (random.randint(1, 9), random.randint(1, 9))
+                    elif not r_nome.strip() or not k or len(r_pw.strip()) < 4 or len(r_dono.strip()) < 4: st.warning("⚠️ Preencha todos os campos (Senha e PIN do Gerente mínimo 4 dígitos).")
+                    elif auth_db.execute("SELECT 1 FROM contas WHERE LOWER(TRIM(email_tel))=? OR LOWER(TRIM(nome_loja))=?", (k, r_nome.strip().lower())).fetchone(): st.error("⛔ Esta conta ou nome de loja já está cadastrada! Use a aba Entrar.")
                     else:
                         db_f = f"loja_{re.sub(r'[^a-z0-9]', '_', k)}.db"
                         d_ini = 36500 if (hashlib.sha256(r_chave.strip().lower().encode()).hexdigest() == HASH_FORN or cu.startswith("VITAL-")) else (30 if cu.startswith("LEO30-") else (60 if cu.startswith("LEO60-") else (90 if cu.startswith("LEO90-") else 7)))
