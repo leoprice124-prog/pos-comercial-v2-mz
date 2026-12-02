@@ -7,6 +7,11 @@ from datetime import datetime, date, timedelta
 st.set_page_config(page_title="POS Comercial V2 Pro MZ", page_icon="🏪", layout="wide")
 st.markdown('''<style>.stButton>button{min-height:46px;font-weight:bold;border-radius:10px;}.hero-loja{background:linear-gradient(135deg,#0f172a,#1e293b 55%,#b45309);padding:16px;border-radius:14px;color:#fff;border:1px solid #f59e0b;margin-bottom:12px;}.b-verm{background:#dc2626;color:#fff;padding:3px 9px;border-radius:8px;font-weight:bold;font-size:12px;}.b-amar{background:#d97706;color:#fff;padding:3px 9px;border-radius:8px;font-weight:bold;font-size:12px;}.b-verd{background:#16a34a;color:#fff;padding:3px 9px;border-radius:8px;font-weight:bold;font-size:12px;}</style>''', unsafe_allow_html=True)
 HASH_FORN = hashlib.sha256(b"fracisco2003").hexdigest()
+def _norm_id(v):
+    s = re.sub(r'\s+', '', str(v or '')).lower()
+    if s.startswith('+258'): s = s[4:]
+    elif s.startswith('258') and len(s) >= 11: s = s[3:]
+    return s
 auth_db = sqlite3.connect("contas_lojas_v2.db", check_same_thread=False)
 auth_db.execute("CREATE TABLE IF NOT EXISTS contas (email_tel TEXT PRIMARY KEY, nome_loja TEXT, senha_hash TEXT, db_path TEXT, plano TEXT, expira TEXT, bloq INTEGER)")
 auth_db.execute("CREATE TABLE IF NOT EXISTS chaves_usadas (chave TEXT PRIMARY KEY, dias INTEGER, usada_em TEXT)")
@@ -30,7 +35,7 @@ if not st.session_state.loja_user:
                         st.error("🤖 Resposta anti-robô incorreta. Tente novamente.")
                         st.session_state.cap_in = (random.randint(1, 9), random.randint(1, 9))
                     else:
-                        _k_in = u_id.strip().lower()
+                        _k_in = _norm_id(u_id)
                         _h_in = hashlib.sha256(u_pw.strip().encode()).hexdigest()
                         row = auth_db.execute("SELECT email_tel, nome_loja, db_path FROM contas WHERE LOWER(TRIM(email_tel))=? AND senha_hash=?", (_k_in, _h_in)).fetchone()
                         if row:
@@ -46,12 +51,12 @@ if not st.session_state.loja_user:
                 r_chave = st.text_input("🔑 Chave de Autorização do Fornecedor:*", type="password", placeholder="Peça ao suporte: +258 84 570 7294")
                 r_cap = st.number_input(f"🤖 Verificação Anti-Robô: Quanto é {_cr1} + {_cr2}?", min_value=0, max_value=30, value=0, key="rg_cap")
                 if st.button("✅ Validar Chave e Criar Loja", use_container_width=True):
-                    k, cu = r_id.strip().lower(), r_chave.strip().upper()
+                    k, cu = _norm_id(r_id), r_chave.strip().upper()
                     ok_f = (hashlib.sha256(r_chave.strip().lower().encode()).hexdigest() == HASH_FORN) or (len(cu) >= 9 and cu.startswith(("TESTE7-","LEO7-","LEO30-","LEO60-","LEO90-","VITAL-")) and not auth_db.execute("SELECT 1 FROM chaves_usadas WHERE chave=?", (cu,)).fetchone())
                     if not ok_f: st.error("⛔ Chave inválida ou já usada! Contacte: +258 84 570 7294.")
                     elif int(r_cap) != (_cr1 + _cr2): st.error("🤖 Verificação anti-robô incorreta."); st.session_state.cap_reg = (random.randint(1, 9), random.randint(1, 9))
                     elif not r_nome.strip() or not k or len(r_pw.strip()) < 4 or len(r_dono.strip()) < 4: st.warning("⚠️ Preencha todos os campos (Senha e PIN do Gerente mínimo 4 dígitos).")
-                    elif auth_db.execute("SELECT 1 FROM contas WHERE LOWER(TRIM(email_tel))=? OR LOWER(TRIM(nome_loja))=?", (k, r_nome.strip().lower())).fetchone(): st.error("⛔ Esta conta ou nome de loja já está cadastrada! Use a aba Entrar.")
+                    elif auth_db.execute("SELECT 1 FROM contas WHERE email_tel=? OR LOWER(TRIM(nome_loja))=?", (k, r_nome.strip().lower())).fetchone(): st.error("⛔ Esta conta já está registada! Não é possível criar duas contas com os mesmos dados. Use a aba Entrar.")
                     else:
                         db_f = f"loja_{re.sub(r'[^a-z0-9]', '_', k)}.db"
                         d_ini = 36500 if (hashlib.sha256(r_chave.strip().lower().encode()).hexdigest() == HASH_FORN or cu.startswith("VITAL-")) else (30 if cu.startswith("LEO30-") else (60 if cu.startswith("LEO60-") else (90 if cu.startswith("LEO90-") else 7)))
