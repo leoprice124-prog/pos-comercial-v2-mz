@@ -58,7 +58,7 @@ if not st.session_state.loja_user:
                         pl_ini = "Vitalício Pro" if d_ini > 3000 else f"Ativo ({d_ini} Dias)"
                         if cu and hashlib.sha256(r_chave.strip().lower().encode()).hexdigest() != HASH_FORN: auth_db.execute("INSERT OR IGNORE INTO chaves_usadas VALUES (?,?,?)", (cu, d_ini, date.today().isoformat()))
                         auth_db.execute("INSERT INTO contas VALUES (?,?,?,?,?,?,0)", (k, r_nome.strip(), hashlib.sha256(r_pw.strip().encode()).hexdigest(), db_f, pl_ini, (date.today()+timedelta(days=d_ini)).isoformat())); auth_db.commit()
-                        st.session_state.loja_user = {"id": k, "nome": r_nome.strip(), "db": db_f}; st.rerun()
+                        _ci = sqlite3.connect(db_f); _ci.execute("CREATE TABLE IF NOT EXISTS cfg (id INTEGER PRIMARY KEY, nome_loja TEXT, nuit TEXT, endereco TEXT, whatsapp TEXT, pin_dono TEXT, midia_path TEXT, midia_tipo TEXT, rodape TEXT, tam_rec TEXT)"); _ci.execute("INSERT OR REPLACE INTO cfg (id, nome_loja, nuit, endereco, whatsapp, pin_dono, midia_path, midia_tipo, rodape, tam_rec) VALUES (1,?,'400000000','Maputo / Matola','+258 84 000 0000',?,'','','Obrigado pela preferência! Volte Sempre.','58mm')", (r_nome.strip(), r_dono.strip())); _ci.commit(); _ci.close(); st.session_state.loja_user = {"id": k, "nome": r_nome.strip(), "db": db_f}; st.rerun()
     st.stop()
 usr = st.session_state.loja_user
 if isinstance(usr["id"], (tuple, list)): usr["id"] = usr["id"][0]
@@ -70,7 +70,7 @@ conn.execute("CREATE TABLE IF NOT EXISTS produtos (id INTEGER PRIMARY KEY AUTOIN
 conn.execute("CREATE TABLE IF NOT EXISTS vendas (id INTEGER PRIMARY KEY AUTOINCREMENT, data_hora TEXT, data_dia TEXT, cliente TEXT, itens TEXT, total REAL, lucro REAL, pag TEXT, status TEXT, tel TEXT)")
 conn.execute("CREATE TABLE IF NOT EXISTS kits (id INTEGER PRIMARY KEY AUTOINCREMENT, nome_cx TEXT, preco_cx REAL, qtd_cx INTEGER)")
 conn.execute("CREATE TABLE IF NOT EXISTS kit_pecas (id INTEGER PRIMARY KEY AUTOINCREMENT, kit_id INTEGER, peca TEXT, qtd_na_cx INTEGER, preco_avulso REAL, stock_avulso INTEGER)")
-conn.execute("INSERT OR IGNORE INTO cfg (id, nome_loja, nuit, endereco, whatsapp, pin_dono, midia_path, midia_tipo) VALUES (1,?,'400000000','Maputo / Matola','+258 84 000 0000','1234','','')", (acc_nome,)); conn.commit()
+conn.execute("INSERT OR IGNORE INTO cfg (id, nome_loja, nuit, endereco, whatsapp, pin_dono, midia_path, midia_tipo) VALUES (1,?,'400000000','Maputo / Matola','+258 84 000 0000','','','')", (acc_nome,)); conn.commit()
 for _cx_sql in ["ALTER TABLE cfg ADD COLUMN rodape TEXT DEFAULT 'Obrigado pela preferência! Volte Sempre.'", "ALTER TABLE cfg ADD COLUMN tam_rec TEXT DEFAULT '58mm'", "ALTER TABLE vendas ADD COLUMN caixa TEXT DEFAULT 'Caixa 1'"]:
     try: conn.execute(_cx_sql); conn.commit()
     except Exception: pass
