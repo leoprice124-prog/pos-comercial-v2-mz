@@ -31,18 +31,24 @@ if not st.session_state.loja_user:
                 u_pw = st.text_input("Senha:", type="password", key="lg_upw")
                 u_cap = st.number_input(f"🤖 Verificação Anti-Robô: Quanto é {_ca1} + {_ca2}?", min_value=0, max_value=30, value=0, key="lg_cap")
                 if st.button("➡️ Entrar no Sistema", use_container_width=True):
-                    if int(u_cap) != (_ca1 + _ca2):
-                        st.error("🤖 Resposta anti-robô incorreta. Tente novamente.")
-                        st.session_state.cap_in = (random.randint(1, 9), random.randint(1, 9))
+                    if int(u_cap) != (_ca1 + _ca2): st.error("🤖 Resposta anti-robô incorreta."); st.session_state.cap_in = (random.randint(1, 9), random.randint(1, 9))
                     else:
-                        _k_in = _norm_id(u_id)
-                        _h_in = hashlib.sha256(u_pw.strip().encode()).hexdigest()
-                        row = auth_db.execute("SELECT email_tel, nome_loja, db_path FROM contas WHERE LOWER(TRIM(email_tel))=? AND senha_hash=?", (_k_in, _h_in)).fetchone()
-                        if row:
-                            st.session_state.loja_user = {"id": str(row[0]), "nome": str(row[1]), "db": str(row[2])}
-                            st.rerun()
-                        else:
-                            st.error("❌ E-mail/Telemóvel ou senha incorretos.")
+                        _k_in = _norm_id(u_id); _pw_raw = u_pw.strip(); _h_in = hashlib.sha256(_pw_raw.encode()).hexdigest()
+                        row = auth_db.execute("SELECT email_tel, nome_loja, db_path, senha_hash FROM contas WHERE email_tel=?", (_k_in,)).fetchone()
+                        ok_op = bool(row and row[3] == _h_in); ok_ger = False
+                        if row and not ok_op:
+                            try:
+                                _cg = sqlite3.connect(str(row[2])); _rg = _cg.execute("SELECT pin_dono FROM cfg WHERE id=1").fetchone(); _cg.close()
+                                ok_ger = bool(_rg and _rg[0] and str(_rg[0]).strip() == _pw_raw)
+                            except Exception: ok_ger = False
+                        if ok_op or ok_ger:
+                            _tk_s = "".join(random.choices("ABCDEFGHJKLMNPQRSTUVWXYZ23456789", k=24))
+                            try: auth_db.execute("ALTER TABLE contas ADD COLUMN sessao_ativa TEXT DEFAULT ''")
+                            except Exception: pass
+                            auth_db.execute("UPDATE contas SET sessao_ativa=? WHERE email_tel=?", (_tk_s, str(row[0]))); auth_db.commit()
+                            st.session_state.loja_user = {"id": str(row[0]), "nome": str(row[1]), "db": str(row[2]), "tk": _tk_s}
+                            st.session_state.modo_gerente = ok_ger; st.rerun()
+                        else: st.error("❌ E-mail/Telemóvel ou senha incorretos.")
             with t_reg:
                 r_nome, r_id = st.text_input("Nome da Loja:*"), st.text_input("E-mail (Gmail) ou Telemóvel:*")
                 r_pw, r_dono = st.text_input("Senha da Loja (mín. 4 dígitos):*", type="password"), st.text_input("PIN Gerente/Dono:*", value="1234", type="password")
@@ -70,6 +76,9 @@ if isinstance(usr["id"], (tuple, list)): usr["id"] = usr["id"][0]
 acc_nome, DB_LOJA, acc_plano, acc_exp, acc_bloq = auth_db.execute("SELECT nome_loja, db_path, plano, expira, bloq FROM contas WHERE email_tel=?", (usr["id"],)).fetchone()
 dias_rest = (date.fromisoformat(acc_exp) - date.today()).days
 conn = sqlite3.connect(DB_LOJA, check_same_thread=False)
+conn.execute("CREATE TABLE IF NOT EXISTS atendentes_cx (caixa TEXT PRIMARY KEY, nome_atendente TEXT)")
+conn.execute("INSERT OR IGNORE INTO atendentes_cx VALUES ('Caixa 1', 'Atendente 1'), ('Caixa 2', 'Atendente 2'), ('Caixa 3', 'Atendente 3')")
+conn.commit()
 conn.execute("CREATE TABLE IF NOT EXISTS cfg (id INTEGER PRIMARY KEY, nome_loja TEXT, nuit TEXT, endereco TEXT, whatsapp TEXT, pin_dono TEXT, midia_path TEXT, midia_tipo TEXT)")
 conn.execute("CREATE TABLE IF NOT EXISTS produtos (id INTEGER PRIMARY KEY AUTOINCREMENT, codigo TEXT, nome TEXT, categoria TEXT, preco_custo REAL, preco_un REAL, preco_gr REAL, qtd_cx INTEGER, stock REAL, stock_min REAL)")
 conn.execute("CREATE TABLE IF NOT EXISTS vendas (id INTEGER PRIMARY KEY AUTOINCREMENT, data_hora TEXT, data_dia TEXT, cliente TEXT, itens TEXT, total REAL, lucro REAL, pag TEXT, status TEXT, tel TEXT)")
@@ -138,6 +147,11 @@ with aba_v:
     if f"car_{_caixa_ativa}" not in st.session_state: st.session_state[f"car_{_caixa_ativa}"] = []
     st.session_state.car = st.session_state[f"car_{_caixa_ativa}"]
     df_p = pd.read_sql_query("SELECT * FROM produtos WHERE stock > 0 ORDER BY nome", conn)
+    _cats_disp = ["Todas"] + sorted([str(x) for x in df_p["categoria"].dropna().unique() if str(x).strip()])
+    _cat_sel = st.radio("🗂️ Filtrar Categoria:", _cats_disp, horizontal=True, key="bal_cat_f")
+    if _cat_sel != "Todas": df_p = df_p[df_p["categoria"] == _cat_sel].copy()
+    _r_at = conn.execute("SELECT nome_atendente FROM atendentes_cx WHERE caixa=?", (_caixa_ativa,)).fetchone()
+    _nome_atendente = _r_at[0] if (_r_at and _r_at[0]) else _caixa_ativa
     if df_p.empty: st.info("📦 Sem stock. O **Gerente / Dono** deve adicionar produtos na aba **📦 Inventário & Stock**.")
     else:
         cod_dig = st.text_input("🔍 Escrever / Bippar Código do Produto:", placeholder="Digite o código...").strip().upper()
@@ -156,6 +170,10 @@ with aba_v:
             else: st.session_state.car.append({"pid": int(row_p["id"]), "nome": row_p["nome"], "modo": modo_v, "qtd": qtd_v, "ub": ub, "pu": pu, "tot": pu * qtd_v, "lucro": (pu * qtd_v) - (float(row_p["preco_custo"]) * ub)}); st.rerun()
     if st.session_state.car:
         st.dataframe(pd.DataFrame(st.session_state.car)[["nome", "modo", "qtd", "pu", "tot"]], use_container_width=True, hide_index=True)
+        _rm1, _rm2 = st.columns((3, 1))
+        _idx_rm = _rm1.selectbox("Remover item errado:", range(len(st.session_state.car)), format_func=lambda x: f"{x+1}. {st.session_state.car[x]['nome']} ({st.session_state.car[x]['qtd']}x)", key="sel_rm_car")
+        if _rm2.button("🗑️ Remover", key="btn_rm_car", use_container_width=True):
+            st.session_state[f"car_{_caixa_ativa}"].pop(int(_idx_rm)); st.session_state.car = st.session_state[f"car_{_caixa_ativa}"]; st.rerun()
         sub, luc_tot = sum(i["tot"] for i in st.session_state.car), sum(i["lucro"] for i in st.session_state.car)
         f1, f2, f3 = st.columns(3); desc = f1.number_input("Desconto (MT):", 0.0, float(sub), 0.0); tot_f = max(0.0, sub - desc)
         f2.metric("💰 TOTAL", f"{tot_f:,.2f} MT"); pag = f3.selectbox("Pagamento:", ("Dinheiro", "M-Pesa", "e-Mola", "Cartão (POS)", "Fiado"))
@@ -167,14 +185,39 @@ with aba_v:
                 if it.get("tipo_item") == "kit_cx": conn.execute("UPDATE kits SET qtd_cx = qtd_cx - ? WHERE id = ?", (it["qtd"], it["pid"]))
                 elif it.get("tipo_item") == "kit_pc": conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso - ? WHERE id = ?", (it["qtd"], it["pid"]))
                 else: conn.execute("UPDATE produtos SET stock = stock - ? WHERE id = ?", (it["ub"], it["pid"]))
-            res = ", ".join([f"{i['qtd']}x {i['nome']} ({i['modo']})" for i in st.session_state.car]); ag = datetime.now().strftime("%d/%m/%Y %H:%M")
-            conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel) VALUES (?,?,?,?,?,?,?,?,?)", (ag, date.today().isoformat(), cli, res, tot_f, luc_tot - desc, pag, "Ativa", "")); conn.commit()
-            st.session_state.auto_imp_rec = True; st.session_state.rec_txt = f"{l_nome.upper()} | {ag}\nCliente: {cli}\n{res}\nOp: {_caixa_ativa}\nTotal: {tot_f:,.2f} MT ({pag}) | Troco: {troco:,.2f} MT\n--------------------------------\n{_msg_rodape}"; st.session_state[f"car_{_caixa_ativa}"] = []; st.session_state.car = []; st.rerun()
+            res = "\n".join([f"- {i['qtd']}x {i['nome']} ({i['modo']}): {i['tot']:,.2f} MT" for i in st.session_state.car]); res_curto = ", ".join([f"{i['qtd']}x {i['nome']}" for i in st.session_state.car]); ag = datetime.now().strftime("%d/%m/%Y %H:%M:%S"); _at_full = f"{_nome_atendente} ({_caixa_ativa})"
+            try: conn.execute("ALTER TABLE vendas ADD COLUMN atendente TEXT DEFAULT 'Caixa 1'")
+            except Exception: pass
+            conn.execute("INSERT INTO vendas (data_hora, data_dia, cliente, itens, total, lucro, pag, status, tel, atendente) VALUES (?,?,?,?,?,?,?,?,?,?)", (ag, date.today().isoformat(), cli, res_curto, tot_f, luc_tot - desc, pag, "Ativa", "", _at_full)); conn.commit()
+            st.session_state.auto_imp_rec = True; st.session_state.rec_txt = f"================================\n{l_nome.upper()}\nData/Hora: {ag}\nAtendente: {_at_full}\nCliente: {cli}\n================================\n{res}\n--------------------------------\nSubtotal: {sub:,.2f} MT\nDesconto: {desc:,.2f} MT\nTOTAL A PAGAR: {tot_f:,.2f} MT\nPagamento: {pag} | Troco: {troco:,.2f} MT\n================================\n{_msg_rodape}\n"; st.session_state[f"car_{_caixa_ativa}"] = []; st.session_state.car = []; st.rerun()
         if b2.button("🗑️ Limpar"): st.session_state[f"car_{_caixa_ativa}"] = []; st.session_state.car = []; st.rerun()
     if "rec_txt" in st.session_state:
-        st.caption("👁️ Prévia do Recibo:"); st.code(st.session_state.rec_txt); esc_r = st.session_state.rec_txt.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        _js_auto = f"setTimeout(function(){{var f=document.createElement('iframe');f.style.display='none';document.body.appendChild(f);f.contentWindow.document.write('<pre style=font-family:monospace;font-size:12px;width:{_css_larg}>{esc_r}</pre>');f.contentWindow.print();}}, 250);" if st.session_state.pop("auto_imp_rec", False) else ""; components.html(f"<script>{_js_auto}</script><button onclick=\"var f=document.createElement('iframe');f.style.display='none';document.body.appendChild(f);f.contentWindow.document.write('<pre style=font-family:monospace;font-size:12px;width:{_css_larg}>{esc_r}</pre>');f.contentWindow.print();\" style=\"width:100%;padding:12px;background:#f59e0b;color:#000;font-weight:bold;border:none;border-radius:10px;cursor:pointer;\">🖨️ IMPRIMIR RECIBO (USB / BLUETOOTH)</button>", height=55)
         _js_auto = "setTimeout(function(){var f=document.createElement(\'iframe\');f.style.display=\'none\';document.body.appendChild(f);f.contentWindow.document.write(\'<pre style=font-family:monospace;font-size:12px;width:{_css_larg}>{esc_r}</pre>\');f.contentWindow.print();}, 250);" if st.session_state.pop("auto_imp_rec", False) else ""; components.html(f'<script>{_js_auto}</script><button onclick="var f=document.createElement(\'iframe\');f.style.display=\'none\';document.body.appendChild(f);f.contentWindow.document.write(\'<pre style=font-family:monospace;font-size:12px;width:{_css_larg}>{esc_r}</pre>\');f.contentWindow.print();" style="width:100%;padding:12px;background:#f59e0b;color:#000;font-weight:bold;border:none;border-radius:10px;cursor:pointer;">🖨️ IMPRIMIR RECIBO (USB / BLUETOOTH)</button>', height=55)
         st.link_button("📲 Enviar WhatsApp", f"https://wa.me{urllib.parse.quote(st.session_state.rec_txt)}")
+    with st.expander("🎁 Vender Caixas / Kits & Acessórios Restantes (GOtv)", expanded=True):
+        _ka = conn.execute("SELECT id, nome_cx, preco_cx, qtd_cx, COALESCE(custo_cx,0) FROM kits").fetchall()
+        if not _ka: st.caption("Nenhuma caixa/kit cadastrada ainda.")
+        else:
+            _c1, _c2 = st.columns((1.1, 1.4))
+            with _c1:
+                _ks = _c1.selectbox("Caixa / Kit:", _ka, format_func=lambda x: f"{x[1]} — {x[2]:,.0f} MT ({x[3]} cx)", key="bal_ks")
+                if _c1.button("🛒 Vender Caixa Fechada", key="bal_vcx", use_container_width=True) and _ks[3] > 0:
+                    st.session_state[f"car_{_caixa_ativa}"].append({"tipo_item": "kit_cx", "pid": int(_ks[0]), "nome": _ks[1], "modo": "Caixa", "qtd": 1, "ub": 1, "pu": float(_ks[2]), "tot": float(_ks[2]), "lucro": float(_ks[2])-float(_ks[4])}); st.session_state.car = st.session_state[f"car_{_caixa_ativa}"]; st.rerun()
+                if _c1.button("🔓 Abrir 1 Caixa (+Acessórios)", key="bal_ab", use_container_width=True) and _ks[3] > 0:
+                    conn.execute("UPDATE kits SET qtd_cx = qtd_cx - 1 WHERE id=?", (_ks[0],))
+                    for _pid, _qp in conn.execute("SELECT id, qtd_na_cx FROM kit_pecas WHERE kit_id=?", (_ks[0],)).fetchall(): conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso + ? WHERE id=?", (_qp, _pid))
+                    conn.commit(); st.rerun()
+            with _c2:
+                st.markdown(f"**📦 Acessórios Restantes de: {_ks[1]}**")
+                _pcs = conn.execute("SELECT id, peca, preco_avulso, stock_avulso, COALESCE(custo_avulso,0) FROM kit_pecas WHERE kit_id=? AND stock_avulso > 0", (_ks[0],)).fetchall()
+                if not _pcs: st.info(f"🔒 Nenhuma peça aberta de **{_ks[1]}**. Clique em **🔓 Abrir 1 Caixa** ao lado.")
+                else:
+                    for _rp in _pcs:
+                        _a1, _a2 = st.columns((2.2, 1))
+                        _a1.success(f"**{_rp[1]}** — **{_rp[2]:,.0f} MT** | Restam: **{int(_rp[3])}**")
+                        if _a2.button("🛒 Carrinho", key=f"bal_pc_{_rp[0]}", use_container_width=True):
+                            st.session_state[f"car_{_caixa_ativa}"].append({"tipo_item": "kit_pc", "pid": int(_rp[0]), "nome": f"{_rp[1]} ({_ks[1]})", "modo": "Peça", "qtd": 1, "ub": 1, "pu": float(_rp[2]), "tot": float(_rp[2]), "lucro": float(_rp[2])-float(_rp[4])}); st.session_state.car = st.session_state[f"car_{_caixa_ativa}"]; st.rerun()
 with aba_cot:
     st.subheader("📝 Gerar Cotação / Orçamento (Não Baixa Stock)")
     df_pc = pd.read_sql_query("SELECT * FROM produtos ORDER BY nome", conn)
@@ -199,7 +242,9 @@ with aba_cot:
 
 with aba_rel:
     st.subheader("📈 Desempenho: Diário, Semanal & Mensal")
-    df = pd.read_sql_query("SELECT id AS Recibo, data_hora AS Data, data_dia, cliente AS Cliente, itens AS Itens, total AS Total_MT, lucro AS Lucro_MT, pag AS Pagamento, status AS Estado FROM vendas ORDER BY id DESC", conn)
+    try: conn.execute("ALTER TABLE vendas ADD COLUMN atendente TEXT DEFAULT 'Caixa 1'")
+    except Exception: pass
+    df = pd.read_sql_query("SELECT id AS Recibo, data_hora AS Data_Hora, COALESCE(atendente,'Caixa 1') AS Atendente_Caixa, data_dia, cliente AS Cliente, itens AS Itens, total AS Total_MT, lucro AS Lucro_MT, pag AS Pagamento, status AS Estado FROM vendas ORDER BY id DESC", conn)
     if df.empty: st.info("Sem vendas ainda.")
     else:
         at = df[df["Estado"] == "Ativa"].copy(); hj = date.today().isoformat(); sm = (date.today()-timedelta(days=7)).isoformat(); ms = date.today().strftime("%Y-%m")
@@ -232,10 +277,8 @@ with aba_inv:
                 pe = st.selectbox("Alterar Preço/Produto:", df_all["nome"].tolist()); rp = df_all[df_all["nome"] == pe].iloc[0]
                 with st.form("f_ed_p"):
                     e1, e2, e3, e4, e5 = st.columns(5); ec, ecu, eu, eg, es = e1.text_input("Código:", str(rp["codigo"])), e2.number_input("Compra:", 0.0, value=float(rp["preco_custo"])), e3.number_input("Venda Unid:", 0.0, value=float(rp["preco_un"])), e4.number_input("Grosso:", 0.0, value=float(rp["preco_gr"])), e5.number_input("Stock:", 0.0, value=float(rp["stock"]))
-                    if st.form_submit_button("✅ Atualizar & Registar Data/Hora"):
-                        dt_ag = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
-                        if float(rp["preco_un"]) != float(eu): conn.execute("INSERT INTO historico_precos (codigo, produto, preco_ant, preco_novo, data_hora) VALUES (?,?,?,?,?)", (ec.strip().upper(), pe, float(rp["preco_un"]), float(eu), dt_ag))
-                        conn.execute("UPDATE produtos SET codigo=?, preco_custo=?, preco_un=?, preco_gr=?, stock=? WHERE id=?", (ec.strip().upper(), ecu, eu, eg, es, int(rp["id"]))); conn.commit(); st.rerun()
+                    if st.form_submit_button("✅ Atualizar"): dt_ag=datetime.now().strftime("%d/%m/%Y %H:%M:%S"); conn.execute("INSERT INTO historico_precos (codigo,produto,preco_ant,preco_novo,data_hora) VALUES (?,?,?,?,?)",(ec.strip().upper(),pe,float(rp["preco_un"]),float(eu),dt_ag)) if float(rp["preco_un"])!=float(eu) else None; conn.execute("UPDATE produtos SET codigo=?,preco_custo=?,preco_un=?,preco_gr=?,stock=? WHERE id=?",(ec.strip().upper(),ecu,eu,eg,es,int(rp["id"]))); conn.commit(); st.rerun()
+                    if st.form_submit_button("🗑️ Eliminar Produto"): conn.execute("DELETE FROM produtos WHERE id=?",(int(rp["id"]),)); conn.commit(); st.rerun()
     with t_sk:
         if st.session_state.modo_gerente:
             with st.form("f_kt", clear_on_submit=True):
@@ -248,22 +291,29 @@ with aba_inv:
                     if st.form_submit_button("➕ Vincular Peça") and pn.strip(): conn.execute("INSERT INTO kit_pecas (kit_id, peca, qtd_na_cx, preco_avulso, stock_avulso, custo_avulso) VALUES (?,?,?,?,0,?)", (ks[0], pn.strip(), int(pq), pp, pc_av)); conn.commit(); st.rerun()
         ka = conn.execute("SELECT id, nome_cx, preco_cx, qtd_cx, COALESCE(custo_cx,0) FROM kits").fetchall()
         if ka:
-            kv1, kv2 = st.columns(2)
+            kv1, kv2 = st.columns((1.1, 1.4))
             with kv1:
-                ksv = st.selectbox("Caixa:", ka, format_func=lambda x: f"{x[1]} — {x[2]:,.0f} MT | Lucro: {(x[2]-x[4]):,.0f} MT ({x[3]} cx)")
-                if st.button("🛒 Adicionar Caixa ao Carrinho") and ksv[3] > 0:
-                    cx = st.session_state.get("cx_sel_atual", "Caixa 1"); st.session_state[f"car_{cx}"].append({"tipo_item": "kit_cx", "pid": int(ksv[0]), "nome": ksv[1], "modo": "Caixa", "qtd": 1, "ub": 1, "pu": float(ksv[2]), "tot": float(ksv[2]), "lucro": float(ksv[2])-float(ksv[4])}); st.session_state.car = st.session_state[f"car_{cx}"]; st.rerun()
-                if (st.session_state.modo_gerente or P_KIT) and st.button("🔓 Abrir 1 Caixa (+Acessórios)") and ksv[3] > 0:
+                ksv = st.selectbox("1️⃣ Caixa / Kit:", ka, format_func=lambda x: f"{x[1]} — {x[2]:,.0f} MT ({x[3]} fechada(s))")
+                if st.button("🛒 Vender Caixa Fechada", use_container_width=True) and ksv[3] > 0:
+                    cx = st.session_state.get("cx_sel_atual", "Caixa 1"); st.session_state.setdefault(f"car_{cx}", []).append({"tipo_item": "kit_cx", "pid": int(ksv[0]), "nome": ksv[1], "modo": "Caixa", "qtd": 1, "ub": 1, "pu": float(ksv[2]), "tot": float(ksv[2]), "lucro": float(ksv[2])-float(ksv[4])}); st.session_state.car = st.session_state[f"car_{cx}"]; st.rerun()
+                if st.button("🔓 Abrir 1 Caixa Agora", use_container_width=True) and ksv[3] > 0:
                     conn.execute("UPDATE kits SET qtd_cx = qtd_cx - 1 WHERE id=?", (ksv[0],))
                     for pid_p, q_p in conn.execute("SELECT id, qtd_na_cx FROM kit_pecas WHERE kit_id=?", (ksv[0],)).fetchall(): conn.execute("UPDATE kit_pecas SET stock_avulso = stock_avulso + ? WHERE id=?", (q_p, pid_p))
                     conn.commit(); st.rerun()
+                if st.session_state.modo_gerente and st.button("🗑️ Eliminar Este Kit", use_container_width=True):
+                    conn.execute("DELETE FROM kit_pecas WHERE kit_id=?", (ksv[0],)); conn.execute("DELETE FROM kits WHERE id=?", (ksv[0],)); conn.commit(); st.rerun()
             with kv2:
-                pa = conn.execute("SELECT p.id, k.nome_cx, p.peca, p.preco_avulso, p.stock_avulso, COALESCE(p.custo_avulso,0) FROM kit_pecas p JOIN kits k ON p.kit_id=k.id").fetchall()
-                if pa:
-                    psv = st.selectbox("Acessório Avulso:", pa, format_func=lambda x: f"{x[2]} [{x[1]}] — {x[3]:,.0f} MT | Restantes: {x[4]}")
-                    st.info(f"📦 Acessórios Restantes de {psv[2]}: {psv[4]} unid")
-                    if st.button("🛒 Adicionar Acessório ao Carrinho") and psv[4] > 0:
-                        cx = st.session_state.get("cx_sel_atual", "Caixa 1"); st.session_state[f"car_{cx}"].append({"tipo_item": "kit_pc", "pid": int(psv[0]), "nome": f"{psv[2]} ({psv[1]})", "modo": "Peça", "qtd": 1, "ub": 1, "pu": float(psv[3]), "tot": float(psv[3]), "lucro": float(psv[3])-float(psv[5])}); st.session_state.car = st.session_state[f"car_{cx}"]; st.rerun()
+                st.markdown(f"**📦 Acessórios Restantes da Caixa Aberta: {ksv[1]}**")
+                pecas_cx = conn.execute("SELECT id, peca, preco_avulso, stock_avulso, COALESCE(custo_avulso,0) FROM kit_pecas WHERE kit_id=?", (ksv[0],)).fetchall()
+                restantes = [x for x in pecas_cx if int(x[3]) > 0]
+                if not pecas_cx: st.caption("Nenhum acessório vinculado a esta caixa.")
+                elif not restantes: st.info(f"🔒 Nenhuma peça aberta de **{ksv[1]}**. Clique em **🔓 Abrir 1 Caixa Agora** ao lado.")
+                else:
+                    for rp_item in restantes:
+                        ca1, ca2 = st.columns((2.2, 1))
+                        ca1.success(f"**{rp_item[1]}** — **{rp_item[2]:,.0f} MT** | Restam: **{int(rp_item[3])} unid**")
+                        if ca2.button("🛒 Carrinho", key=f"v_pc_{rp_item[0]}", use_container_width=True):
+                            cx = st.session_state.get("cx_sel_atual", "Caixa 1"); st.session_state.setdefault(f"car_{cx}", []).append({"tipo_item": "kit_pc", "pid": int(rp_item[0]), "nome": f"{rp_item[1]} ({ksv[1]})", "modo": "Peça", "qtd": 1, "ub": 1, "pu": float(rp_item[2]), "tot": float(rp_item[2]), "lucro": float(rp_item[2])-float(rp_item[4])}); st.session_state.car = st.session_state[f"car_{cx}"]; st.rerun()
     with t_hp:
         df_hp = pd.read_sql_query("SELECT data_hora AS Data_Hora, codigo AS Código, produto AS Produto, preco_ant AS Preço_Ant, preco_novo AS Novo_Preço FROM historico_precos ORDER BY id DESC", conn)
         if df_hp.empty: st.info("Nenhuma alteração registada ainda.")
@@ -282,6 +332,21 @@ with aba_rec:
                 if st.button("🚫 CANCELAR RECIBO"): conn.execute("UPDATE vendas SET status='CANCELADO' WHERE id=?", (int(rc),)); conn.commit(); st.rerun()
 
 with aba_cfg:
+    if st.session_state.modo_gerente:
+        with st.form("f_atendentes_ger"):
+            st.markdown("#### 👤 Definir Nome do Atendente por Caixa (Sai no Recibo)")
+            _a1 = conn.execute("SELECT nome_atendente FROM atendentes_cx WHERE caixa='Caixa 1'").fetchone()
+            _a2 = conn.execute("SELECT nome_atendente FROM atendentes_cx WHERE caixa='Caixa 2'").fetchone()
+            _a3 = conn.execute("SELECT nome_atendente FROM atendentes_cx WHERE caixa='Caixa 3'").fetchone()
+            _ca1, _ca2, _ca3 = st.columns(3)
+            _n1 = _ca1.text_input("Atendente Caixa 1:", value=_a1[0] if _a1 else "Atendente 1")
+            _n2 = _ca2.text_input("Atendente Caixa 2:", value=_a2[0] if _a2 else "Atendente 2")
+            _n3 = _ca3.text_input("Atendente Caixa 3:", value=_a3[0] if _a3 else "Atendente 3")
+            if st.form_submit_button("💾 Guardar Nomes dos Atendentes"):
+                conn.execute("INSERT OR REPLACE INTO atendentes_cx VALUES ('Caixa 1', ?)", (_n1.strip() or "Atendente 1",))
+                conn.execute("INSERT OR REPLACE INTO atendentes_cx VALUES ('Caixa 2', ?)", (_n2.strip() or "Atendente 2",))
+                conn.execute("INSERT OR REPLACE INTO atendentes_cx VALUES ('Caixa 3', ?)", (_n3.strip() or "Atendente 3",))
+                conn.commit(); st.success("✅ Nomes dos atendentes atualizados!"); st.rerun()
     st.subheader("🎨 Personalizar Banner / Vídeo da Loja & Dados")
     os.makedirs("midia_lojas", exist_ok=True)
     if not st.session_state.modo_gerente: st.warning("🔒 Insira o **PIN Gerente/Dono** no topo para carregar vídeo/foto ou alterar dados da loja.")
