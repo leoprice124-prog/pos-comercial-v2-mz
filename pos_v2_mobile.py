@@ -1,3 +1,4 @@
+from neon_bridge import get_auth_db
 import streamlit as st
 import sqlite3, hashlib, re, os, urllib.parse, random, string
 import pandas as pd
@@ -12,7 +13,7 @@ def _norm_id(v):
     if s.startswith('+258'): s = s[4:]
     elif s.startswith('258') and len(s) >= 11: s = s[3:]
     return s
-auth_db = sqlite3.connect("contas_lojas_v2.db", check_same_thread=False)
+auth_db = get_auth_db()
 auth_db.execute("CREATE TABLE IF NOT EXISTS contas (email_tel TEXT PRIMARY KEY, nome_loja TEXT, senha_hash TEXT, db_path TEXT, plano TEXT, expira TEXT, bloq INTEGER)")
 auth_db.execute("CREATE TABLE IF NOT EXISTS chaves_usadas (chave TEXT PRIMARY KEY, dias INTEGER, usada_em TEXT)")
 auth_db.execute("CREATE TABLE IF NOT EXISTS convites_temp (chave TEXT PRIMARY KEY, dias_conta INTEGER, expira_convite TEXT, usado INTEGER)")
